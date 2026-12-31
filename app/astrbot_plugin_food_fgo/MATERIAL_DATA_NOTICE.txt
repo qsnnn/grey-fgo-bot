@@ -1,0 +1,9 @@
+material-master.json is a reduced public game-data catalogue generated from
+Chaldea's dataset (https://github.com/chaldea-center/chaldea-data), with names
+and costs originating from Atlas Academy and Chaldea. It contains no player
+data, credentials or session keys. Game content remains the property of its
+respective owners. Dataset provenance and UTC revision are embedded in JSON.
+
+Regenerate using build-material-master.py against a current Chaldea game-data
+directory. An unknown playable servant or missing level cost fails the added
+material report instead of silently underestimating the requirement.

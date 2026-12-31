@@ -1,0 +1,202 @@
+diff --git a/src/fgo_local_exporter/statistics.py b/src/fgo_local_exporter/statistics.py
+--- a/src/fgo_local_exporter/statistics.py
++++ b/src/fgo_local_exporter/statistics.py
+@@ -35 +35 @@ _FIELDS = {
+-    "userSvtCoin": "svtId num",
++    "userSvtCoin": "svtId num updatedAt",
+@@ -44 +44,5 @@ _FIELDS = {
+-    "userGacha": "gachaId num",
++    "userGacha": "gachaId num tenNum createdAt updatedAt",
++    "userGachaDrawLog": "gachaId idx drawAt",
++    "userGachaPickupCollateral": "gachaPickupCollateralGroupId type rarity stackLoseNum getNum createdAt updatedAt",
++    "userGachaExtraCount": "extraGroupId count createdAt updatedAt",
++    "userSvtFirstGetTime": "svtId getTime",
+@@ -93,0 +98,2 @@ def _field_code(table, field):
++    if (table, field) == ("userGachaPickupCollateral", "gachaPickupCollateralGroupId"):
++        return "STAT_FIELD_USERGACHAPICKUPCOLLATERAL_GROUPID"
+@@ -334,0 +341,20 @@ def export_statistics(root: dict, *, allow_jp: bool = False) -> tuple[bytes, dic
++        changes = cache.get("updated") or {}
++        for key in ("userGacha", "userGachaDrawLog", "userGachaPickupCollateral",
++                    "userGachaExtraCount", "userSvtFirstGetTime", "userSvtCoin"):
++            if not isinstance(changes, dict) or key not in changes:
++                continue
++            rows = changes[key]
++            if not isinstance(rows, list) or total + len(rows) > 100000:
++                raise ExportError("STATISTICS_LIMIT")
++            total += len(rows)
++            clean_rows = []
++            for row in rows:
++                if not isinstance(row, dict) or (
++                    "userId" in row and str(_checked_field(key, "userId", row["userId"], number=True)) != account
++                ):
++                    raise ExportError("STATISTICS_ACCOUNT_INVALID")
++                clean_rows.append({field: _checked_field(key, field, value, number=True)
++                                   for field, value in row.items()
++                                   if field in TABLE_FIELDS[key] and value is not None})
++            safe["cache"]["updated"][key] = clean_rows
++            counts[key] = counts.get(key, 0) + len(clean_rows)
+diff --git a/src/fgo_stat_core/contracts/report.py b/src/fgo_stat_core/contracts/report.py
+--- a/src/fgo_stat_core/contracts/report.py
++++ b/src/fgo_stat_core/contracts/report.py
+@@ -56,0 +57,2 @@ type TableName = Literal[
++    "userSvtCoin",
++    "userSvtFirstGetTime",
+@@ -176,0 +179,4 @@ class SummonEstimate(_SafeModel):
++    paid_pool_hits: Count | None = None
++    paid_pool_pulls: Count | None = None
++    unresolved_paid_pools: Count | None = None
++    regular_rate: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+diff --git a/src/fgo_stat_core/features/capture_import/schema.py b/src/fgo_stat_core/features/capture_import/schema.py
+--- a/src/fgo_stat_core/features/capture_import/schema.py
++++ b/src/fgo_stat_core/features/capture_import/schema.py
+@@ -166,0 +167,2 @@ REPORT_TABLES.update(
++        "userSvtCoin": TableSpec("svtId", TABLES["userSvtCoin"].fields + _fields("updatedAt")),
++        "userSvtFirstGetTime": TableSpec("svtId", (FieldSpec("svtId", required=True), FieldSpec("getTime"))),
+@@ -168 +170 @@ REPORT_TABLES.update(
+-            "gachaId", (FieldSpec("gachaId", required=True), FieldSpec("num", required=True))
++            "gachaId", (FieldSpec("gachaId", required=True), FieldSpec("num", required=True), FieldSpec("createdAt"))
+diff --git a/src/fgo_stat_core/features/report/calculator.py b/src/fgo_stat_core/features/report/calculator.py
+--- a/src/fgo_stat_core/features/report/calculator.py
++++ b/src/fgo_stat_core/features/report/calculator.py
+@@ -150 +150 @@ class _Report:
+-            rule_id=self.snapshot.region.lower() + "-summon.v3"
++            rule_id=self.snapshot.region.lower() + "-summon.chaldea262"
+@@ -366 +366,54 @@ class _Report:
+-        return rows, sum(_int(r, "gachaId") not in self.master.gachas for r in rows)
++        # userGacha is a cumulative counter per pool, including unused zero rows.
++        latest: dict[int, dict[str, Value]] = {}
++        for row in rows:
++            gid = _int(row, "gachaId")
++            if _int(row, "num") > 0 and (
++                gid not in latest or _int(row, "num") > _int(latest[gid], "num")
++            ):
++                latest[gid] = row
++        return list(latest.values()), sum(gid not in self.master.gachas for gid in latest)
++
++    def paid_pool_totals(self, rows, eligible):
++        """Exclude full type-7 pools. Coin timestamps are secondary, never additive to a card."""
++        paid, times = {}, {}
++        for r in rows:
++            gid = r["gachaId"]
++            banner = self.master.gachas.get(gid)
++            if banner and banner.type == 7:
++                paid[gid] = r["num"]
++        for r in self.snapshot.tables.get("userGacha", ()):
++            if r.get("num") and r.get("createdAt"):
++                times.setdefault(r["createdAt"], set()).add(r["gachaId"])
++        matched = {t: next(iter(ids)) for t, ids in times.items() if len(ids) == 1 and ids <= paid.keys()}
++        hits, used, retained = Counter(), Counter(), Counter()
++        seen, evidence = set(), set()
++
++        def credit(sid, t, *, coin=False):
++            if t not in matched or used[sid] + (retained[sid] if coin else 0) >= eligible.get(sid, 0):
++                return
++            hits[matched[t]] += 1
++            used[sid] += 1
++
++        for table in _CARD_TABLES:
++            for r in self.snapshot.tables.get(table, ()):
++                sid, t = r.get("svtId"), r.get("createdAt")
++                if sid not in eligible or not t:
++                    continue
++                key = sid, r.get("id")
++                if key[1] is not None and key in seen:
++                    continue
++                seen.add(key)
++                evidence.add((sid, t))
++                credit(sid, t)
++                if not (times.get(t, set()) & paid.keys()):
++                    retained[sid] += 1
++        first = {r["svtId"]: r.get("getTime") or 0 for r in self.snapshot.tables.get("userSvtFirstGetTime", ())}
++        for sid, t in first.items():
++            if (sid, t) not in evidence:
++                evidence.add((sid, t))
++                credit(sid, t)
++        for r in self.snapshot.tables.get("userSvtCoin", ()):
++            sid, t = r.get("svtId"), r.get("updatedAt")
++            if t and t >= first.get(sid, 0) and (sid, t) not in evidence:
++                credit(sid, t, coin=True)
++        return sum(paid.values()), sum(max(1, hits[i]) for i in paid), len(paid) - len(hits)
+@@ -369 +422 @@ class _Report:
+-        sources: tuple[TableName, ...] = ("userSvtCollection", "userGacha")
++        sources: tuple[TableName, ...] = ("userSvtCollection", "userGacha", *_CARD_TABLES, "userSvtCoin", "userSvtFirstGetTime")
+@@ -374,2 +426,0 @@ class _Report:
+-            if self.has_unknown_owned():
+-                return self.metric(None, sources, "summon", needs_master=True)
+@@ -376,0 +428,2 @@ class _Report:
++            # Chaldea 2.6.2 report_data.dart: every chargeStone record contributes
++            # one guaranteed slot, regardless of localized banner names.
+@@ -380,0 +434,6 @@ class _Report:
++            stale_roster = any(
++                r.get("status") == 2 and r.get("totalGetNum")
++                and (s := self.master.servants.get(_int(r, "svtId"))) is not None
++                and s.playable and s.rarity == 5 and not s.released
++                for r in self.rows("userSvtCollection")
++            )
+@@ -381,0 +441 @@ class _Report:
++            eligible = {}
+@@ -389 +449,2 @@ class _Report:
+-                    count += _int(row, "totalGetNum")
++                    eligible[sid] = _int(row, "totalGetNum")
++                    count += eligible[sid]
+@@ -391,0 +453,2 @@ class _Report:
++            if not count and (self.has_unknown_owned() or stale_roster):
++                return self.metric(None, sources, "summon", needs_master=True)
+@@ -396,0 +460,2 @@ class _Report:
++            paid_pulls, paid_hits, unresolved = self.paid_pool_totals(rows, eligible)
++            regular_hits, regular_pulls = count_before - paid_hits, pulls - paid_pulls
+@@ -397,0 +463,5 @@ class _Report:
++                paid_pool_hits=paid_hits,
++                paid_pool_pulls=paid_pulls,
++                unresolved_paid_pools=unresolved,
++                regular_rate=(regular_hits * 100 / regular_pulls
++                              if regular_pulls > 0 and 0 <= regular_hits <= regular_pulls else None),
+@@ -407,0 +478,2 @@ class _Report:
++            if stale_roster:
++                issues += ("PARTIAL_SOURCE",)
+diff --git a/src/fgo_stat_core/infrastructure/report_ui/base_blocks.py b/src/fgo_stat_core/infrastructure/report_ui/base_blocks.py
+--- a/src/fgo_stat_core/infrastructure/report_ui/base_blocks.py
++++ b/src/fgo_stat_core/infrastructure/report_ui/base_blocks.py
+@@ -66,3 +66,11 @@ def summon(r: dict[str, Any]) -> str:
+-    after = s.get("rate_after_guarantee")
+-    if after is None:
+-        after_label = "—"
++    hits, pulls = s["ssr_acquisitions_before_guarantee"], s["adjusted_pulls"]
++    paid_hits, paid_pulls = s.get("paid_pool_hits"), s.get("paid_pool_pulls")
++    # Legacy reports only subtracted the guaranteed slot. Never present that
++    # value as a rate excluding the entire banner.
++    after = s.get("regular_rate")
++    if not s["lucky_bag_records"]:
++        after = before
++        paid_hits = paid_pulls = 0
++    after_label = f"{after:.2f}%" if after is not None else "—"
++    if paid_hits is None or paid_pulls is None:
++        detail = "缺少整池记录，请重新抓包"
+@@ -70,2 +78,25 @@ def summon(r: dict[str, Any]) -> str:
+-        after_label = f"{after:.2f}%"
+-    return f"""<div class="panel summon"><div class="summon-left"><div class="kicker">五星累计占比<span class="estimated">估算</span></div><div class="number rate">{before:.2f}<span class="unit">%</span><span class="rate-after">({after_label})</span></div><div class="note">含福袋（不含福袋）</div><div class="summon-math"><span class="number">{num(s["ssr_acquisitions_before_guarantee"])}</span><span class="text">次</span><span class="divider">/</span><span class="number">{num(s["adjusted_pulls"])}</span><span class="text">抽</span></div></div><div class="summon-right"><div class="lucky"><div class="lucky-mark"><span>✦</span></div><div><span class="number">+{num(s["lucky_bag_records"])}</span><span class="text">福袋记录</span></div></div><div class="note">按图鉴累计获得数与卡池累计抽数估算</div></div></div>"""
++        detail = f"整池排除 {num(paid_hits)} 次五星 / {num(paid_pulls)} 抽"
++        if after is not None:
++            detail += f" · 剩余 {num(hits - paid_hits)} 次 / {num(pulls - paid_pulls)} 抽"
++        else:
++            detail += " · 普通池数据不足"
++    issues = r["summon_estimate"].get("issues", ())
++    notes = []
++    if any(key in issues for key in ("PARTIAL_SOURCE", "MASTER_DATA_MISSING")):
++        notes.append("区服图鉴或抽数不全")
++    if s.get("unresolved_paid_pools"):
++        notes.append(f'{num(s["unresolved_paid_pools"])} 池按保底估算')
++    if s["lucky_bag_records"] and paid_hits is not None:
++        notes.append("含硬币推断，额外五星可能漏记")
++    note = "<br>" + " · ".join(notes) if notes else ""
++    return f"""<div class="panel summon">
++    <div class="summon-left">
++      <div class="kicker">五星出率<span class="estimated">估算</span></div>
++      <div class="number rate">{before:.2f}<span class="unit">%</span><span class="rate-after">({after_label})</span></div>
++      <div class="note">含福袋及命定召唤（不含福袋及命定召唤）</div>
++      <div class="summon-math"><span class="number">{num(hits)}</span><span class="text">次</span><span class="divider">/</span><span class="number">{num(pulls)}</span><span class="text">抽</span></div>
++    </div>
++    <div class="summon-right">
++      <div class="lucky"><div class="lucky-mark"><span>✦</span></div><div><span class="number">+{num(s["lucky_bag_records"])}</span><span class="text">福袋等必得记录</span></div></div>
++      <div class="note">{detail}{note}</div>
++    </div></div>"""

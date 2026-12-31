@@ -1,0 +1,13 @@
+{
+    default_sni {$CONNECT_DOMAIN}
+}
+
+{$CONNECT_DOMAIN} {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile {$CONNECT_CERT_PROFILE:tlsserver}
+        }
+    }
+    reverse_proxy nginx:8080
+}

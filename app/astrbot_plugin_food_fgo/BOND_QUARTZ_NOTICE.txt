@@ -1,0 +1,11 @@
+Bond reward arithmetic is independently implemented. Feature reference:
+https://github.com/Okita27/FGO-bond-quartz
+No code or artwork from that calculator is embedded or executed.
+
+bond-master.json contains only public servant IDs, collection numbers,
+rarities and names reduced from https://github.com/chaldea-center/chaldea-data
+(game data originally sourced from Atlas Academy). No player data or login
+information is included. The data revision is recorded inside the catalogue.
+
+The target cap is bond 15. Higher caps are shown but rewards at 16+ are outside
+this report. Mash does not use ordinary bond-quartz or lantern reward rules.

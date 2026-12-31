@@ -1,0 +1,10 @@
+name: astrbot_plugin_food_fgo
+display_name: 小馆 · 美食与 FGO
+desc: 群内免前缀的固定指令，复用本机美食和 Atlas Academy 查询。
+version: v1.0.0
+author: Local
+astrbot_version: ">=4.29.4"
+support_platforms:
+  - aiocqhttp
+  - qq_official
+  - webchat

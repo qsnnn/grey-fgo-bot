@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#091323"><title>五星从者报菜名 · 青石</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="replay.css">
+<script src="fx.js" defer></script><script src="video.js" defer></script>
+<script src="replay.js" defer></script><script src="app.js" defer></script></head>
+<body>
+<header><div class="wrap row">
+<div class="brand"><svg viewBox="0 0 48 48" width="37" aria-hidden="true"><path d="M23 2 28 17 44 23 29 28 23 45 17 28 2 23 17 17Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M23 10 26 20 36 23 26 26 23 36 20 26 10 23 20 20Z" fill="currentColor"/><path d="M5 13 13 5M33 5 41 13M5 33 13 41M33 41 41 33" stroke="currentColor" fill="none"/></svg>青石 <span>GREY</span></div>
+<div class="spacer"></div><span id="connection" role="status">图鉴加载中</span>
+<button id="replays" disabled>本机回放</button>
+<button id="roomReplay" hidden>本场回放</button>
+<button id="audio" class="quiet" aria-pressed="true">♪ 音效开</button><button id="help" class="quiet">玩法</button>
+</div></header>
+<main class="wrap">
+<section id="entry">
+<div class="hero">
+<div class="fan" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="eyebrow">✦　G R E Y　 /　 0 1　✦</div>
+<h1>五星从者报菜名</h1>
+<p>用 QQ 验证或哔哩哔哩扫码上场，观战只需邀请码。</p>
+<div class="features"><b>五星轮次</b><b>实时揭晓</b><b>邀请观战</b></div>
+</div>
+<div class="panel login">
+<div class="tabs"><button id="create" aria-pressed="false">创建房间</button><button id="join" aria-pressed="true">加入房间</button></div>
+<form id="signin">
+<div id="roles" role="group" aria-label="加入身份">
+<button type="button" id="participant" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>参与者</button>
+<button type="button" id="spectator" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>参观位</button>
+</div>
+<label id="codeBox">房间邀请码<input id="invite" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="8" placeholder="输入房主的 8 位邀请码" required></label>
+<button class="primary wide" id="watch" disabled>进入观战　→</button>
+<div id="authMethods" role="group" aria-label="图鉴读取方式" hidden>
+<button type="button" id="authQQ" aria-pressed="true">本人 QQ 验证</button>
+<button type="button" id="authScan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4h5m8 0h5v4M3 16v4h5m8 0h5v-4M2 12h20"/></svg>哔哩哔哩扫码</button>
+</div>
+<div id="qqFirst" hidden>
+<label>本人 QQ 号<input id="qq" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="请输入已绑定游戏账号的 QQ 号" required></label>
+<button class="primary wide" id="verify" disabled>获取报菜名验证指令　→</button></div>
+<div id="scanPanel" hidden>
+<label id="scanConfig">角色所在区服<select id="scanServer"><option value="ios">国服 iOS</option><option value="android">国服安卓</option></select></label>
+<div id="scanGuide">
+<p>只扫本人生成的二维码。请用哔哩哔哩 App 扫码，核对应用为<strong>《命运-冠位指定》</strong>后确认。如需验证码，请在手机上完成。</p>
+<p>确认后将读取本人的游戏昵称、御主等级和个人图鉴，仅供本局使用，无需绑定 QQ。</p>
+</div>
+<button class="primary wide" id="scanStart" type="button" disabled>生成登录二维码　→</button>
+<div id="scanProgress" hidden>
+<img id="scanImage" alt="请用哔哩哔哩 App 扫描此登录二维码" draggable="false" hidden>
+<div id="scanStatus" role="status"></div><small id="scanTime" hidden></small>
+<div id="scanProfile" hidden><strong id="scanName"></strong><small id="scanInfo"></small></div>
+<div class="scanTools"><button id="scanRefresh" type="button" hidden>重新生成二维码</button><button id="scanCancel" class="quiet" type="button">取消扫码</button></div>
+</div></div>
+</form>
+<div id="qqWait" hidden><p>请在群内 @青石小魔头 发送以下指令。网页将读取发指令者的绑定账号。只发送你在本页生成的指令，别替他人验证。</p>
+<div class="row"><strong id="command"></strong><button id="copyCmd">复制</button></div></div>
+<div id="entryReady" hidden><label id="qqReady" hidden>选择本人已绑定的账号<select id="accounts"></select></label>
+<label class="option" id="practiceBox"><input type="checkbox" id="practice"><span>单人测试房 · 加入 25 名机器人<small>只有你是真人，模拟玩家分批翻牌，不接受邀请。</small></span></label>
+<label class="option"><input type="checkbox" id="fallbackConsent" checked><span>每轮等 3 秒，未操作就自动上传<small>将公开本轮练度或未持有状态。点「跳过」可保密，入座后也能关闭。</small></span></label>
+<button id="enter" class="primary wide">读取图鉴并入座</button></div>
+<p id="message" role="status">免 QQ 验证，无需游戏账号，不占参与席位。</p>
+<button hidden id="reset" class="quiet">重新验证</button>
+<div class="policy" id="playerPolicy" hidden>报菜名默认每 8 秒切换一骑，房主可暂停。入座后共享昵称和御主等级。上传后，参与者和持邀请码的观众都能看到本轮从者的练度、羁绊与羁绊礼装。房主的浏览器会自动保存公开翻牌，可回放和导出视频。完整仓库仅自己可见。</div>
+<div class="policy" id="watchPolicy">可实时观看翻牌，点开已揭晓的卡片查看详情。参观位不能上传或操作房间。</div>
+</div></section>
+<section id="room" hidden>
+<div class="row title"><div><small id="region"></small><h2 id="roomTitle">五星从者报菜名</h2></div><div class="spacer"></div>
+<button id="pace" hidden>暂停自动切换</button>
+<button id="grandShortcut" class="quiet" hidden>戴冠战邀请函</button>
+<button id="share" title="复制房间邀请链接"><span>邀请码　</span><b id="pin"></b>　复制链接</button><button id="manage">御主管理</button><button class="quiet" id="exit">退出</button></div>
+<section id="invitation" hidden aria-label="戴冠战邀请函">
+<div class="skyDial" aria-hidden="true"></div>
+<div class="post" id="sealedPost">
+<small>✦　 G R E Y　 /　 I X　 ✦</small>
+<h2>致各位御主</h2>
+<div class="envelope">
+<svg viewBox="0 0 500 284" aria-hidden="true">
+<defs>
+<linearGradient id="liner" x2="0.3" y2="1"><stop stop-color="#255478"/><stop offset="1" stop-color="#0a1b33"/></linearGradient>
+<linearGradient id="flap" x2="0.2" y2="1"><stop stop-color="#315d7f"/><stop offset="1" stop-color="#142c4e"/></linearGradient>
+<pattern id="grain" width="12" height="12" patternUnits="userSpaceOnUse"><path d="M0 6 6 0 12 6 6 12Z" stroke="#fff" opacity=".05" fill="none"/></pattern>
+</defs>
+<rect x="1" y="1" width="498" height="282" rx="7" fill="url(#liner)" stroke="#bd9861"/>
+<path d="M2 282 209 117H291L498 282" fill="url(#flap)" stroke="#be935b"/>
+<rect width="500" height="284" fill="url(#grain)"/>
+<path d="M12 272 227 112H273L488 272 M13 21 13 271H487V21" fill="none" stroke="#f0d6a0" opacity=".66"/>
+<path d="m3 6 219 161q28 21 56 0L497 6" stroke="#051528" stroke-width="12" opacity=".36"/>
+<path d="M2 2H498L273 163Q250 179 227 163Z" fill="url(#flap)" stroke="#dfbd7b" stroke-width="2"/>
+<path d="M24 10H476L270 154Q250 166 230 154Z" fill="none" stroke="#dbc893"/>
+<g fill="#f8dea4"><path d="m250 32 5 21 15 5-15 5-5 21-5-21-15-5 15-5Z"/><path d="m210 45 4 8 8 3-8 3-4 8-3-8-8-3 8-3ZM290 45l4 8 8 3-8 3-4 8-3-8-8-3 8-3Z"/></g>
+<g fill="none" stroke="#d8b374"><path d="M123 234h97l11-8 19 11 19-11 11 8h97M248 233l2-3 2 3-2 3Z"/></g>
+</svg>
+<button id="waxSeal" aria-label="点击火漆封印，拆开戴冠战邀请函" aria-controls="letter">
+<svg viewBox="0 0 90 90" aria-hidden="true"><circle cx="45" cy="45" r="36" stroke="currentColor" stroke-width="1" fill="none"/>
+<path d="m21 36 14 9 10-21 10 21 14-9-6 20H27Zm6 23h36v4H27Z" fill="currentColor"/>
+<path d="m45 39 4 9-4 5-4-5Z" fill="#923529"/></svg></button>
+</div>
+<p>点击火漆封印，拆开邀请函</p>
+</div>
+<article id="letter" hidden tabindex="-1">
+<small>G R E Y　·　特别邀请</small>
+<h2>戴冠战邀请函</h2>
+<div class="letterRule" aria-hidden="true">✦</div>
+<p>各位御主，五星点名已落幕。<br>请从自己的仓库中，为每个职阶<br>选出一骑你最喜欢的从者。</p>
+<div class="classLine" aria-label="九个职阶"></div>
+<p>一星到五星均可选，也可跳过。<br>全员回应后翻牌，房主可提前揭晓。</p>
+<button id="openGrand" hidden>开启第一席 · 剑阶　→</button>
+<strong id="awaitHost" hidden>等待房主开启第一席</strong>
+</article>
+</section>
+<div id="stage" class="panel stage">
+<div id="grandTrack" class="classLine" hidden aria-label="戴冠战进度"></div>
+<div class="row stageHead"><span class="icon" id="current" hidden></span><span id="classMark" hidden></span>
+<div><small id="count"></small><h2 id="subject"></h2></div><div class="spacer"></div><div id="numbers"><span id="responses"></span><span id="nextClock" role="timer" hidden></span></div><button id="layoutToggle" hidden>切换总览</button><button id="pick" hidden>换座</button><button class="primary" id="reveal" hidden>立即揭晓</button><button class="primary" id="advance" hidden>开始</button></div>
+<div id="board" role="group" aria-label="全房共享展示台"></div>
+<div class="row caption"><b class="shared">全房可见</b><span id="instruction"></span><div class="spacer"></div><span id="legend">金星 · 五宝　蓝冠 · 戴冠　紫标 · 120 级</span></div></div>
+<div id="playerActions" class="actions panel row"><div><small id="who"></small><strong id="myCard"></strong></div><div class="spacer"></div>
+<button id="chooseGrand" hidden>选择从者</button><button class="primary" id="upload">↑　上传</button><button id="skip">跳过</button>
+<div class="switches"><label class="toggle" title="有卡时立即上传，需保持页面打开"><input type="checkbox" id="auto"><span></span>有卡秒传</label>
+<label class="toggle" title="每轮等 3 秒，未操作自动公开本轮结果，含未持有"><input type="checkbox" id="fallback"><span></span>3 秒自动上传</label></div></div>
+<section class="storage"><div class="row"><h2>我的仓库</h2><small id="owned"></small><div class="spacer"></div><input id="search" type="search" placeholder="从者名 / 图鉴编号" aria-label="搜索我的仓库"><select id="stars" aria-label="星级"><option value="">全部星级</option><option>5</option><option>4</option><option>3</option><option>2</option><option>1</option><option>0</option></select><select id="ownership" aria-label="持有情况"><option value="">全部图鉴</option><option value="yes">已持有</option><option value="no">未持有</option></select></div>
+<div id="inventory"></div></section></section>
+<footer>青石出品　·　图鉴资料 Atlas Academy　·　五星轮次 / 全星级仓库</footer>
+</main>
+<dialog id="modal"><div class="row"><h2 id="modalTitle"></h2><div class="spacer"></div><button class="quiet" id="dismiss">关闭 ×</button></div><div id="modalBody"></div></dialog>
+<dialog id="replayDialog" aria-labelledby="replayTitle">
+<div class="row replayHead"><button id="replayBack" class="quiet" hidden>← 全部场次</button>
+<h2 id="replayTitle">本机回放</h2><div class="spacer"></div><button class="quiet" id="replayClose" autofocus>关闭 ×</button></div>
+<div id="replayLibrary">
+<p>仅显示这台设备、当前浏览器为房主保存的场次。清除网站数据或关闭无痕窗口可能会丢失回放，请及时导出重要场次。</p>
+<div id="replayGames"></div>
+</div>
+<section id="replayView" hidden>
+<div class="row replayStrip">
+<select id="replayRound" aria-label="跳转到指定轮次"></select><span id="replayStats"></span>
+<div class="spacer"></div><button id="replaySync" hidden>更新到最新</button><button id="replayLayout">总览</button>
+</div>
+<div id="replayBoard" class="playing detailed" role="group" aria-label="回放展示台"></div>
+<div class="row replayTransport">
+<button id="replayPrev" aria-label="上一轮">上一轮</button>
+<button id="replayPlay">播放</button>
+<button id="replayNext" aria-label="下一轮">下一轮</button>
+<input type="range" id="replaySeek" min="1" step="1" value="1" aria-label="回放进度">
+<output id="replayIndex" for="replaySeek"></output>
+<select id="replaySeconds" aria-label="每轮时长"><option value="2">2 秒 / 轮</option><option value="4">4 秒 / 轮</option><option value="6">6 秒 / 轮</option><option value="8" selected>8 秒 / 轮</option></select>
+</div>
+<div class="row replayTools">
+<label for="replayScope">导出范围</label>
+<select id="replayScope"><option value="all">整场</option><option value="playing">仅报菜名</option><option value="grand">仅戴冠战</option><option value="current">当前一轮</option></select>
+<span id="replayDuration"></span><div class="spacer"></div>
+<a id="replayDownload" hidden>重新下载视频</a><button id="replayBackup" class="quiet">保存数据</button>
+<button id="replayExport" class="primary">导出视频</button>
+</div>
+<progress id="replayProgress" max="1" hidden aria-label="视频生成进度"></progress>
+<small id="replayVideoStatus" role="status"></small>
+</section>
+<div id="replayNotice" role="status"></div>
+</dialog>
+<div id="toast" role="status" hidden></div><canvas id="fx" hidden></canvas>
+</body></html>

@@ -1,0 +1,13 @@
+{
+  "response": [{"nid": "login", "resCode": "00", "success": {}}],
+  "cache": {
+    "serverTime": 1794484800,
+    "replaced": {
+      "userGame": [{"userId": "100000000", "friendCode": "100000000000", "qp": 150000}],
+      "userSvt": [],
+      "userSvtCollection": [],
+      "userItem": [{"itemId": 6001, "num": 2}, {"itemId": 7001, "num": 0}]
+    },
+    "updated": {}
+  }
+}

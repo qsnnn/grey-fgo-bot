@@ -1,0 +1,169 @@
+name: qs-fgobot
+x-app: &app
+  image: qs-fgobot:linux
+  build:
+    context: .
+    dockerfile: app/linux/Dockerfile
+    args:
+      DEBIAN_MIRROR: ${DEBIAN_MIRROR:-http://deb.debian.org}
+      PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+  user: "10001:10001"
+  environment: &environment
+    CONNECT_PUBLIC_ORIGIN: ${CONNECT_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+    CONNECT_INTERNAL_ORIGIN: http://binding-web:6192
+    CONNECT_BIND: 0.0.0.0
+    CONNECT_BINDING_WORKERS: ${CONNECT_BINDING_WORKERS:-10}
+    FGO_JP_PARAMETERS: /app/data/protocol/jp_app_parameters.json
+    ADMIN_BIND: 0.0.0.0
+  volumes:
+    - ./state/data:/app/data
+    - ./vendor/fgo-resources:/app/vendor/fgo-resources:ro
+  secrets:
+    - source: state-key
+      target: state.key
+  restart: unless-stopped
+  stop_grace_period: 10m
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  housekeeping:
+    <<: *app
+    entrypoint: [/usr/bin/tini, --, python, /app/linux/housekeeping.py]
+    command: [--loop]
+    volumes:
+      - ./state/data:/app/data
+      - ./app/linux/housekeeping.py:/app/linux/housekeeping.py:ro
+  friends:
+    <<: *app
+    entrypoint: [/usr/bin/tini, --, python, -B, /app/friends-web.py]
+    command: []
+  supports:
+    <<: *app
+    entrypoint: [/usr/bin/tini, --, python, -B, /app/support-web.py]
+    command: []
+    environment:
+      <<: *environment
+      SUPPORT_ORIGIN: ${CONNECT_PUBLIC_ORIGIN}
+  greyroll:
+    <<: *app
+    working_dir: /app/greyroll
+    entrypoint: [/usr/bin/tini, --, python, -B, server.py]
+    command: []
+    environment:
+      <<: *environment
+      GREY_RELAY: http://binding-web:6192
+      GREY_ORIGIN: ${CONNECT_PUBLIC_ORIGIN}
+  binding-web:
+    <<: *app
+    command: [web]
+  admin:
+    <<: *app
+    command: [admin]
+    environment:
+      <<: *environment
+      ADMIN_PUBLIC_ORIGIN: ${ADMIN_PUBLIC_ORIGIN:-}
+    ports: ["127.0.0.1:6194:6194"]
+  bot:
+    <<: *app
+    profiles: [production]
+    command: [bot]
+    environment:
+      <<: *environment
+      ONLINE_ADMIN_QQ: ${ONLINE_ADMIN_QQ:-}
+      AI_GATEWAY_FILE: /run/qs-ai/ai-gateway.json
+    volumes:
+      - ./state/data:/app/data
+      - ./private/gateway:/run/qs-ai:ro
+      - ./app/sites/qsnnn-connect/strength:/app/sites/qsnnn-connect/strength:ro
+      - ./vendor/fgo-resources:/app/vendor/fgo-resources
+      - ./app/linux/update_chaldea_data.py:/app/linux/update_chaldea_data.py:ro
+    ports: ["127.0.0.1:6185:6185"]
+  connect-agent:
+    <<: *app
+    profiles: [production]
+    command: [agent]
+    volumes:
+      - ./state/data:/app/data
+      - ./app/greyroll/bonds.json:/app/greyroll/bonds.json:ro
+      - ./app/greyroll/roll_snapshot.py:/app/greyroll/roll_snapshot.py:ro
+  roll-scan:
+    image: qs-fgobot:linux
+    profiles: [production]
+    user: "10001:10001"
+    working_dir: /app/greyroll
+    entrypoint: [/usr/bin/tini, --, /usr/local/bin/python, -B, -u, scan_service.py]
+    command: []
+    environment:
+      PYTHONPATH: /app/vendor/fgo-stat-exporter/src:/app
+      GREY_ORIGIN: ${CONNECT_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      FGO_PROTOCOL_FILE: /run/game-protocol.json
+    volumes:
+      - ./app/greyroll:/app/greyroll:ro
+      - ./app/astrbot_plugin_food_fgo/bond-master.json:/app/astrbot_plugin_food_fgo/bond-master.json:ro
+      - ./state/data/protocol/game-protocol.json:/run/game-protocol.json:ro
+      - ./vendor/fgo-stat-exporter/src/fgo_local_exporter/statistics.py:/app/vendor/fgo-stat-exporter/src/fgo_local_exporter/statistics.py:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  friend-reminders:
+    <<: *app
+    profiles: [production]
+    entrypoint: [/usr/bin/tini, --, python, -B, /app/friend-reminder-runner.py]
+    command: []
+    mem_limit: 768m
+  bili-collector:
+    <<: *app
+    profiles: [production]
+    command: [collector]
+    ports: ["127.0.0.1:2233:2233"]
+  bili-delivery:
+    <<: *app
+    profiles: [production]
+    command: [delivery]
+  verify:
+    <<: *app
+    profiles: [verify]
+    command: [verify]
+    restart: "no"
+    volumes:
+      - ./test-results:/test-results
+  nginx:
+    image: nginx:stable-bookworm
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    volumes:
+      - ./app/sites/qsnnn-connect/strength:/srv/grey-strength:ro
+      - ./vendor/fgo-resources/capture-public:/srv/capture-public:ro
+      - ./app/linux/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [binding-web, admin, friends, greyroll, supports]
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    profiles: [public]
+    environment:
+      CONNECT_DOMAIN: ${CONNECT_DOMAIN:-localhost}
+      CONNECT_CERT_PROFILE: ${CONNECT_CERT_PROFILE:-tlsserver}
+    volumes:
+      - ./app/linux/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports: ["80:80", "443:443"]
+    depends_on: [nginx]
+secrets:
+  state-key:
+    file: ./private/state.key
+volumes:
+  caddy-data:
+  caddy-config:
